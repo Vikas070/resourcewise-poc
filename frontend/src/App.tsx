@@ -1,17 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppBar, Box, Container, Grid, Toolbar, Typography, Chip } from '@mui/material'
+import {
+  AppBar,
+  Box,
+  Container,
+  FormControl,
+  Grid,
+  InputLabel,
+  MenuItem,
+  Select,
+  Toolbar,
+  Typography,
+  Chip,
+} from '@mui/material'
+import type { SelectChangeEvent } from '@mui/material'
 import { useSnackbar } from 'notistack'
 import { useCommodities, useCommodityHistory } from './hooks/useCommodities'
+import { useTickRate } from './hooks/useTickRate'
 import { PriceCard } from './components/PriceCard'
 import { CommodityGrid } from './components/CommodityGrid'
 import { TrendChart } from './components/TrendChart'
 
 const ALERT_THRESHOLD_PCT = 1.5
+const TICK_RATE_OPTIONS = [1, 2, 5, 10]
 
 function App() {
-  const { data: commodities, isLoading, isError } = useCommodities()
+  const { intervalSeconds, setIntervalSeconds } = useTickRate()
+  const pollIntervalMs = intervalSeconds * 1000
+  const { data: commodities, isLoading, isError } = useCommodities(pollIntervalMs)
   const [selected, setSelected] = useState<string | null>(null)
-  const { data: history } = useCommodityHistory(selected)
+  const { data: history } = useCommodityHistory(selected, pollIntervalMs)
   const { enqueueSnackbar } = useSnackbar()
   const alertedRef = useRef<Set<string>>(new Set())
 
@@ -32,6 +49,10 @@ function App() {
 
   const selectedCommodity = commodities?.find((c) => c.symbol === selected) ?? null
 
+  const handleTickRateChange = (event: SelectChangeEvent<number>) => {
+    setIntervalSeconds(Number(event.target.value))
+  }
+
   return (
     <Box sx={{ minHeight: '100%', backgroundColor: '#0b0f14' }}>
       <AppBar position="static" color="transparent" elevation={0} sx={{ borderBottom: '1px solid #1c2128' }}>
@@ -39,9 +60,27 @@ function App() {
           <Typography variant="h6" color="grey.100" sx={{ flexGrow: 1 }}>
             ResourceWise <Chip label="Commodity Desk" size="small" sx={{ ml: 1 }} color="primary" variant="outlined" />
           </Typography>
-          <Typography variant="caption" color="grey.500">
-            live · updates every 2s
+          <Typography variant="caption" color="grey.500" sx={{ mr: 1.5 }}>
+            live
           </Typography>
+          <FormControl size="small" sx={{ minWidth: 100 }}>
+            <InputLabel id="tick-rate-label" sx={{ color: 'grey.500' }}>
+              Tick rate
+            </InputLabel>
+            <Select
+              labelId="tick-rate-label"
+              label="Tick rate"
+              value={intervalSeconds}
+              onChange={handleTickRateChange}
+              sx={{ color: 'grey.100' }}
+            >
+              {TICK_RATE_OPTIONS.map((seconds) => (
+                <MenuItem key={seconds} value={seconds}>
+                  {seconds}s
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Toolbar>
       </AppBar>
 

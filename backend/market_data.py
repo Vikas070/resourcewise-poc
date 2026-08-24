@@ -17,9 +17,12 @@ COMMODITIES = [
 ]
 
 HISTORY_LENGTH = 60  # points kept per commodity
+MIN_TICK_SECONDS = 1.0
+MAX_TICK_SECONDS = 10.0
 
 _lock = threading.Lock()
 _state: dict[str, dict] = {}
+_tick_interval_seconds = 2.0
 
 
 def _init_state() -> None:
@@ -74,6 +77,19 @@ def get_history(symbol: str) -> list[dict] | None:
         if row is None:
             return None
         return [{"t": p["t"], "price": round(p["price"], 3)} for p in row["history"]]
+
+
+def get_tick_interval() -> float:
+    with _lock:
+        return _tick_interval_seconds
+
+
+def set_tick_interval(seconds: float) -> float:
+    global _tick_interval_seconds
+    seconds = max(MIN_TICK_SECONDS, min(MAX_TICK_SECONDS, seconds))
+    with _lock:
+        _tick_interval_seconds = seconds
+    return seconds
 
 
 _init_state()

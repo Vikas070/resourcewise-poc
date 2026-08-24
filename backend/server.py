@@ -6,9 +6,14 @@ import market_data
 
 FRONTEND_ORIGIN = "http://localhost:5173"
 
+scheduler = BackgroundScheduler()
+
 
 def cors_headers() -> None:
-    cherrypy.response.headers["Access-Control-Allow-Origin"] = FRONTEND_ORIGIN
+    headers = cherrypy.response.headers
+    headers["Access-Control-Allow-Origin"] = FRONTEND_ORIGIN
+    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    headers["Access-Control-Allow-Headers"] = "Content-Type"
 
 
 cherrypy.tools.cors_headers = cherrypy.Tool("before_finalize", cors_headers)
@@ -27,9 +32,28 @@ class CommoditiesAPI:
         return market_data.get_snapshot()
 
 
+class TickRateAPI:
+    exposed = True
+
+    @cherrypy.tools.json_out()
+    def GET(self):
+        return {"intervalSeconds": market_data.get_tick_interval()}
+
+    @cherrypy.tools.json_out()
+    @cherrypy.tools.json_in()
+    def POST(self):
+        requested = float(cherrypy.request.json.get("intervalSeconds", 2))
+        seconds = market_data.set_tick_interval(requested)
+        scheduler.reschedule_job("price-tick", trigger="interval", seconds=seconds)
+        return {"intervalSeconds": seconds}
+
+    def OPTIONS(self):
+        cherrypy.response.status = 204
+        return ""
+
+
 if __name__ == "__main__":
-    scheduler = BackgroundScheduler()
-    scheduler.add_job(market_data.tick, "interval", seconds=2, id="price-tick")
+    scheduler.add_job(market_data.tick, "interval", seconds=market_data.get_tick_interval(), id="price-tick")
     scheduler.start()
 
     cherrypy.config.update({
@@ -37,12 +61,14 @@ if __name__ == "__main__":
         "server.socket_port": 8080,
     })
 
-    cherrypy.tree.mount(CommoditiesAPI(), "/api/commodities", {
+    app_config = {
         "/": {
             "request.dispatch": cherrypy.dispatch.MethodDispatcher(),
             "tools.cors_headers.on": True,
         }
-    })
+    }
+    cherrypy.tree.mount(CommoditiesAPI(), "/api/commodities", app_config)
+    cherrypy.tree.mount(TickRateAPI(), "/api/tick-rate", app_config)
 
     try:
         cherrypy.engine.start()

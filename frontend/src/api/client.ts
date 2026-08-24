@@ -16,3 +16,13 @@ export async function fetchCommodityHistory(symbol: string): Promise<HistoryPoin
   })
   return data
 }
+
+export async function fetchTickRate(): Promise<number> {
+  const { data } = await client.get<{ intervalSeconds: number }>('/tick-rate/')
+  return data.intervalSeconds
+}
+
+export async function setTickRate(intervalSeconds: number): Promise<number> {
+  const { data } = await client.post<{ intervalSeconds: number }>('/tick-rate/', { intervalSeconds })
+  return data.intervalSeconds
+}
